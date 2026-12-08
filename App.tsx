@@ -1,15 +1,32 @@
 import { createStaticNavigation } from '@react-navigation/native';
-import { RootStack } from '@navigation/RootNavigator';
-import { AuthProvider } from '@features/auth';
+import BootSplash from 'react-native-bootsplash';
+import { RootNavigator } from '@navigation/RootNavigator';
+import { AuthProvider, useAuth } from '@features/auth';
 
-const Navigation = createStaticNavigation(RootStack);
+const Navigation = createStaticNavigation(RootNavigator);
 
-function App() {
+const AppContent = () => {
+  const { isLoading } = useAuth();
+
+  if (isLoading) {
+    return null;
+  }
+
+  return (
+    <Navigation
+      onReady={() => {
+        BootSplash.hide({ fade: true });
+      }}
+    />
+  );
+};
+
+const App = () => {
   return (
     <AuthProvider>
-      <Navigation />
+      <AppContent />
     </AuthProvider>
   );
-}
+};
 
 export default App;
