@@ -2,10 +2,26 @@
   "extends": "@react-native/typescript-config",
   "compilerOptions": {
     "paths": {
-      "@features/*": ["./src/features/*"],
-      "@navigation/*": ["./src/navigation/*"]
+      "@features/*": [
+        "./src/features/*"
+      ],
+      "@navigation/*": [
+        "./src/navigation/*"
+      ],
+      "@services": [
+        "./src/services"
+      ],
+      "@api": [
+        "./src/api"
+      ]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["**/node_modules", "**/Pods"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/Pods"
+  ]
 }

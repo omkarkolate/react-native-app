@@ -1,6 +1,7 @@
 module.exports = {
   presets: ['module:@react-native/babel-preset'],
   plugins: [
+    '@babel/plugin-transform-export-namespace-from',
     [
       'module-resolver',
       {
@@ -9,6 +10,8 @@ module.exports = {
         alias: {
           '@features': './src/features',
           '@navigation': './src/navigation',
+          '@services': './src/services',
+          '@api': './src/api',
         },
       },
     ],
