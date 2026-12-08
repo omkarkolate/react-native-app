@@ -1,97 +1,70 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# authApp — React Native Architecture
 
-# Getting Started
+A clean, scalable React Native template built with TypeScript and React Navigation, designed around **feature-based modularity**, **clear public boundaries**, and **intentional simplicity**.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+---
 
-## Step 1: Start Metro
+## Installation & Running the App
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
-
-To start the Metro dev server, run the following command from the root of your React Native project:
+### 1. Install Dependencies
 
 ```sh
-# Using npm
-npm start
-
-# OR using Yarn
-yarn start
+npm install
 ```
 
-## Step 2: Build and run your app
-
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
+### 2. Run on Android
 
 ```sh
-# Using npm
 npm run android
-
-# OR using Yarn
-yarn android
 ```
 
-### iOS
+### 3. Run on iOS (macOS only)
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+Install iOS native dependencies first, then run the app:
 
 ```sh
-bundle install
-```
+npx pod-install
+# or: cd ios && pod install && cd ..
 
-Then, and every time you update your native dependencies, run:
-
-```sh
-bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
 npm run ios
-
-# OR using Yarn
-yarn ios
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+---
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+## Thought Process Behind This Design
 
-## Step 3: Modify your app
+- **Simplicity first, scale intentionally (YAGNI):** Start with the cleanest, most readable implementation and defer optimizations (like `useMemo`) or heavy state libraries until there is a measured need.
+- **Separate public interface from implementation:** Design module boundaries early so refactoring internals later is cheap.
+- **Understand the "why" over copy-pasting:** Every pattern—from `SafeAreaProvider` placement to React Navigation's stack unmounting behavior—was chosen by verifying how it behaves at runtime rather than blindly copying boilerplate.
 
-Now that you have successfully run the app, let's make changes!
+---
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+## System Design & Architecture Approach
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+### 1. Vertical Slice Architecture (Package by Feature)
+- **What:** Code is organized by domain feature (`src/features/auth/`, `src/features/home/`) rather than by technical layer (`screens/`, `contexts/`, `hooks/`).
+- **Why:** Achieves **high cohesion and low coupling**. Everything needed to understand or modify a feature lives in one place, making the codebase easy to navigate and scale as new features are added.
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+### 2. Public API Boundaries & Encapsulation (Barrel `index.ts` Files)
+- **What:** Each feature (and its `state-management/` folder) exposes a curated `index.ts` barrel file. External consumers import from `@features/auth` rather than reaching into internal files.
+- **Why:** Acts as a **Facade** and enforces **information hiding / dependency inversion**. Internal state management (currently Context + `useReducer`) can be swapped for Zustand or Redux later without changing a single import outside the feature.
 
-## Congratulations! :tada:
+### 3. Module Boundaries (Import Discipline)
+- **What:**
+  - **Inside a feature:** Use relative imports (`../`).
+  - **Across features:** Use path aliases (`@features/auth`, configured in `tsconfig.json` and `babel.config.js`).
+- **Why:** Keeps feature internals self-contained, prevents circular dependencies, and makes cross-feature dependencies explicit.
 
-You've successfully run and modified your React Native App. :partying_face:
+### 4. Single Source of Truth & Unidirectional Data Flow
+- **What:** Authentication state is centralized in a single `AuthContext` / `AuthProvider` powered by `useReducer`, and exposed cleanly via a `useAuth` hook.
+- **Why:** Prevents conflicting auth states across the app and ensures predictable state transitions as more auth fields (e.g., `refreshToken`, `isLoading`) are added.
 
-### Now what?
+### 5. Declarative, State-Driven Navigation
+- **What:** `RootNavigator.tsx` conditionally renders screen groups based on auth state (`isSignedIn` vs `!isSignedIn`).
+- **Why:** Navigation becomes a pure function of application state rather than imperative `navigate()` / `reset()` calls scattered across screens, automatically handling screen mounting/unmounting on sign-in and sign-out.
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+### 6. Consistent Naming Conventions
+- **What:**
+  - `PascalCase` for React components, screens, and navigators (`SignInScreen.tsx`, `HomeScreen.tsx`, `RootNavigator.tsx`).
+  - Dot-separated feature prefixes for internals (`auth.types.ts`, `auth.provider.tsx`).
+- **Why:** Visually distinguishes UI components from logic/types and clusters related files together alphabetically in the IDE.
