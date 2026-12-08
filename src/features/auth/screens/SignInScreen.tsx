@@ -1,43 +1,108 @@
-import { Button, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useAuth } from '../state-management/context-reducer/auth.provider';
-import { useState } from 'react';
+import { Alert, Button, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useNavigation } from '@react-navigation/native';
+import { useAuth } from '../state-management';
+import { SignInFormType, signInSchema } from '../auth.schema';
+import { useSignIn } from '../hooks/useSignIn';
 
-export function SignInScreen() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-
+export const SignInScreen = () => {
   const { signIn } = useAuth();
+  const { signInUser, isPending } = useSignIn();
+  const navigation = useNavigation();
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<SignInFormType>({
+    resolver: zodResolver(signInSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+    },
+  });
+
+  const onSubmit = async (formData: SignInFormType) => {
+    const { data, error } = await signInUser(formData);
+
+    if (data) {
+      reset();
+      await signIn({
+        accessToken: data.data.accessToken,
+        refreshToken: data.data.refreshToken,
+      });
+    } else {
+      Alert.alert('Sign In Failed', error);
+    }
+  };
+
+  const handleSignUp = () => {
+    reset();
+    navigation.navigate('SignUp');
+  }
+
   return (
     <View style={styles.container}>
       <Text>SignIn Screen</Text>
-      <TextInput
-        placeholder="Email"
-        value={email}
-        onChangeText={text => setEmail(text)}
-        style={styles.input}
-        autoCapitalize="none"
+
+      <Controller
+        control={control}
+        name="email"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <TextInput
+            placeholder="Email"
+            value={value}
+            onBlur={onBlur}
+            onChangeText={onChange}
+            style={styles.input}
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        )}
       />
-      <TextInput
-        placeholder="Password"
-        value={password}
-        onChangeText={text => setPassword(text)}
-        secureTextEntry
-        style={styles.input}
-        autoCapitalize="none"
+      {errors.email && <Text style={styles.error}>{errors.email.message}</Text>}
+
+      <Controller
+        control={control}
+        name="password"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <TextInput
+            placeholder="Password"
+            value={value}
+            onBlur={onBlur}
+            onChangeText={onChange}
+            secureTextEntry
+            style={styles.input}
+            autoCapitalize="none"
+          />
+        )}
       />
-      <Button title="Sign In" color="#841584" onPress={() => signIn('token')} />
+      {errors.password && (
+        <Text style={styles.error}>{errors.password.message}</Text>
+      )}
+
+      <Button
+        title={isPending ? 'Signing In...' : 'Sign In'}
+        color="#841584"
+        disabled={isPending}
+        onPress={() => handleSubmit(onSubmit)()}
+      />
+
+      <Text>Create Account</Text>
+      <Button title="Sign Up" disabled={isPending} onPress={handleSignUp} />
     </View>
   );
-}
+};
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     alignItems: 'center',
-    // justifyContent: 'center',
     padding: 20,
   },
-
   input: {
     borderWidth: 1,
     borderColor: 'black',
@@ -45,5 +110,10 @@ const styles = StyleSheet.create({
     width: '100%',
     padding: 10,
     fontSize: 16,
+  },
+  error: {
+    color: 'red',
+    alignSelf: 'flex-start',
+    marginBottom: 4,
   },
 });

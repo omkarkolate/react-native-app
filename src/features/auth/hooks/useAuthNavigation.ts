@@ -1,11 +1,11 @@
-import { useAuth } from '../state-management/context-reducer/auth.provider';
+import { useAuth } from '../state-management';
 
 export const useIsSignedIn = () => {
-  const { accessToken } = useAuth();
-  return accessToken !== null;
+  const { accessToken, isLoading } = useAuth();
+  return !isLoading && accessToken !== null;
 };
 
 export const useIsSignedOut = () => {
-  const { accessToken } = useAuth();
-  return accessToken === null;
+  const { accessToken, isLoading } = useAuth();
+  return !isLoading && accessToken === null;
 };

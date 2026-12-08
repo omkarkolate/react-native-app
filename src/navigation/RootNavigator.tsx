@@ -1,19 +1,36 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useIsSignedIn, useIsSignedOut } from '../features/auth';
-import { HomeScreen } from '../features/home';
-import { SignInScreen } from '../features/auth';
+import {
+  SignInScreen,
+  SignUpScreen,
+  useIsSignedIn,
+  useIsSignedOut,
+} from '@features/auth';
+import { HomeScreen } from '@features/home';
 
-export const RootStack = createNativeStackNavigator({
-  screens: {
-    Home: {
+export const RootNavigator = createNativeStackNavigator({
+  groups: {
+    SignedIn: {
       if: useIsSignedIn,
-      screen: HomeScreen,
+      screens: {
+        Home: HomeScreen,
+      },
     },
-    SignIn: {
+
+    SignedOut: {
       if: useIsSignedOut,
-      screen: SignInScreen,
-      options: {
-        title: 'Sign in',
+      screens: {
+        SignIn: {
+          screen: SignInScreen,
+          options: {
+            title: 'Sign in',
+          },
+        },
+        SignUp: {
+          screen: SignUpScreen,
+          options: {
+            title: 'Sign up',
+          },
+        },
       },
     },
   },
