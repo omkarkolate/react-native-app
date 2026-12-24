@@ -1,0 +1,179 @@
+import { getTokens, removeTokens, saveTokens } from '@services';
+import { ApiError } from '../api.error';
+import { apiClient } from '../fetch.client';
+import { setUnauthorizedHandler } from '../refreshToken';
+
+jest.mock('@services', () => ({
+  getTokens: jest.fn(),
+  saveTokens: jest.fn(),
+  removeTokens: jest.fn(),
+}));
+
+const mockedGetTokens = getTokens as jest.MockedFunction<typeof getTokens>;
+const mockedSaveTokens = saveTokens as jest.MockedFunction<typeof saveTokens>;
+const mockedRemoveTokens = removeTokens as jest.MockedFunction<
+  typeof removeTokens
+>;
+
+const createFetchResponse = (body: unknown, status = 200) =>
+  ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: jest.fn().mockResolvedValue(body),
+  }) as unknown as Response;
+
+describe('apiClient', () => {
+  const originalFetch = globalThis.fetch;
+  let mockFetch: jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setUnauthorizedHandler(null);
+    mockFetch = jest.fn();
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+  });
+
+  afterAll(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('attaches Bearer token from storage and returns parsed JSON on success', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue({
+      accessToken: 'access-123',
+      refreshToken: 'refresh-123',
+    });
+    const payload = { success: true, data: { id: '1' } };
+    mockFetch.mockResolvedValue(createFetchResponse(payload, 200));
+
+    // Act
+    const result = await apiClient<typeof payload>('/users/current-user');
+
+    // Assert
+    expect(result).toEqual(payload);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toMatch(/\/users\/current-user$/);
+    expect(init.headers).toMatchObject({
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer access-123',
+    });
+  });
+
+  it('skips reading tokens and omits Authorization header when skipAuth is true', async () => {
+    // Arrange
+    const payload = { success: true };
+    mockFetch.mockResolvedValue(createFetchResponse(payload, 200));
+
+    // Act
+    await apiClient('/users/login', { method: 'POST', skipAuth: true });
+
+    // Assert
+    expect(mockedGetTokens).not.toHaveBeenCalled();
+    const [, init] = mockFetch.mock.calls[0];
+    expect(init.headers.Authorization).toBeUndefined();
+  });
+
+  it('throws ApiError with server message on non-OK responses', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue(null);
+    mockFetch.mockResolvedValue(
+      createFetchResponse({ message: 'User not found' }, 404),
+    );
+
+    // Act & Assert
+    await expect(apiClient('/users/missing')).rejects.toEqual(
+      expect.objectContaining({
+        name: 'ApiError',
+        status: 404,
+        message: 'User not found',
+      }),
+    );
+  });
+
+  it('falls back to status message when error response body is not JSON', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue(null);
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: jest.fn().mockRejectedValue(new Error('Invalid JSON')),
+    } as unknown as Response);
+
+    // Act & Assert
+    await expect(apiClient('/users/broken')).rejects.toThrow(
+      new ApiError(500, 'Request failed (500)'),
+    );
+  });
+
+  it('refreshes token and retries once on 401 when skipAuth is false', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue({
+      accessToken: 'expired-access',
+      refreshToken: 'valid-refresh',
+    });
+    const successPayload = { success: true, data: { username: 'omkar' } };
+
+    mockFetch
+      .mockResolvedValueOnce(
+        createFetchResponse({ message: 'Unauthorized' }, 401),
+      )
+      .mockResolvedValueOnce(
+        createFetchResponse(
+          {
+            data: {
+              accessToken: 'new-access',
+              refreshToken: 'new-refresh',
+            },
+          },
+          200,
+        ),
+      )
+      .mockResolvedValueOnce(createFetchResponse(successPayload, 200));
+
+    // Act
+    const result = await apiClient<typeof successPayload>(
+      '/users/current-user',
+    );
+
+    // Assert
+    expect(result).toEqual(successPayload);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(mockedSaveTokens).toHaveBeenCalledWith({
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+    });
+    expect(mockFetch.mock.calls[2][1].headers.Authorization).toBe(
+      'Bearer new-access',
+    );
+    expect(mockedRemoveTokens).not.toHaveBeenCalled();
+  });
+
+  it('does not attempt token refresh on 401 when skipAuth is true', async () => {
+    // Arrange
+    mockFetch.mockResolvedValue(
+      createFetchResponse({ message: 'Invalid credentials' }, 401),
+    );
+
+    // Act & Assert
+    await expect(
+      apiClient('/users/login', { method: 'POST', skipAuth: true }),
+    ).rejects.toThrow(new ApiError(401, 'Invalid credentials'));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockedGetTokens).not.toHaveBeenCalled();
+  });
+
+  it('throws a friendly timeout message on AbortError', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue(null);
+    const abortError = new Error('The operation was aborted');
+    abortError.name = 'AbortError';
+    mockFetch.mockRejectedValue(abortError);
+
+    // Act & Assert
+    await expect(apiClient('/users/current-user')).rejects.toThrow(
+      'Request timed out. Please try again.',
+    );
+  });
+});
