@@ -1,3 +1,4 @@
+import type { ComponentType, ReactNode } from 'react';
 import type { AuthTokens } from '@services';
 
 // The session is in exactly one of these states. A single status (instead of
@@ -9,6 +10,13 @@ export interface AuthContextType {
   status: AuthStatus;
   signIn: (tokens: AuthTokens) => Promise<void>;
   signOut: () => Promise<void>;
+}
+
+// The contract every auth store implementation fulfils. Anything outside
+// `state-management/` depends only on this, never on a specific library.
+export interface AuthStore {
+  AuthProvider: ComponentType<{ children: ReactNode }>;
+  useAuth: () => AuthContextType;
 }
 
 export interface AuthState {

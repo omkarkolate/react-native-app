@@ -1,12 +1,26 @@
-import { createContext, useContext, useEffect, useReducer } from 'react';
-import { ApiError, setUnauthorizedHandler } from '@api';
-import { AuthTokens, getTokens, removeTokens, saveTokens } from '@services';
-import { getCurrentUserApi, signOutApi } from '../../auth.api';
+// Auth store: React Context + useReducer.
+//
+// State lives in a reducer inside the provider component and reaches the tree
+// through context. No dependency beyond React.
+
+import {
+  createContext,
+  ReactNode,
+  useContext,
+  useEffect,
+  useReducer,
+} from 'react';
+import type { AuthTokens } from '@services';
+import {
+  clearSession,
+  hasStoredSession,
+  onSessionRejected,
+  persistSession,
+  verifySession,
+} from '../../auth.session';
 import { AuthAction, AuthContextType, AuthState } from '../../auth.types';
 
-export const AuthContext = createContext<AuthContextType | undefined>(
-  undefined,
-);
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const initialState: AuthState = {
   status: 'loading',
@@ -25,58 +39,32 @@ const authReducer = (state: AuthState, action: AuthAction): AuthState => {
   }
 };
 
-export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  useEffect(() => {
-    setUnauthorizedHandler(() => {
-      dispatch({ type: 'SIGN_OUT' });
-    });
-
-    return () => {
-      setUnauthorizedHandler(null);
-    };
-  }, []);
+  useEffect(
+    () => onSessionRejected(() => dispatch({ type: 'SIGN_OUT' })),
+    [],
+  );
 
   useEffect(() => {
     let isActive = true;
 
-    const restoreToken = async () => {
-      let tokens: AuthTokens | null = null;
-
-      try {
-        tokens = await getTokens();
-      } catch {
-        // Storage we can't read is the same as no session. Whatever happens,
-        // startup must reach a dispatch or the app stays on the splash screen.
-      }
-
+    const restore = async () => {
+      // Optimistic restore: stored tokens are enough to show the app. Startup
+      // never waits on the network; the session is verified in the background.
+      const hasSession = await hasStoredSession();
       if (!isActive) {
         return;
       }
+      dispatch({ type: 'SESSION_RESTORED', hasSession });
 
-      if (!tokens) {
-        dispatch({ type: 'SESSION_RESTORED', hasSession: false });
-        return;
-      }
-
-      // Optimistic restore: stored tokens are enough to show the app. Startup
-      // never waits on the network; the session is verified in the background.
-      dispatch({ type: 'SESSION_RESTORED', hasSession: true });
-
-      try {
-        await getCurrentUserApi();
-      } catch (error) {
-        // Only an explicit rejection from the server ends the session.
-        // Offline, timeout and 5xx errors leave the user signed in.
-        if (isActive && error instanceof ApiError && error.status === 401) {
-          await removeTokens().catch(() => {});
-          dispatch({ type: 'SIGN_OUT' });
-        }
+      if (hasSession && (await verifySession()) === 'rejected' && isActive) {
+        dispatch({ type: 'SIGN_OUT' });
       }
     };
 
-    restoreToken();
+    restore();
 
     return () => {
       isActive = false;
@@ -84,29 +72,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   const signIn = async (tokens: AuthTokens) => {
-    await saveTokens(tokens);
+    await persistSession(tokens);
     dispatch({ type: 'SIGN_IN' });
   };
 
   const signOut = async () => {
-    try {
-      await signOutApi();
-    } catch {
-      // Proceed with local sign-out even if server logout fails (e.g. offline)
-    } finally {
-      await removeTokens();
-      dispatch({ type: 'SIGN_OUT' });
-    }
+    await clearSession();
+    dispatch({ type: 'SIGN_OUT' });
   };
 
   return (
-    <AuthContext.Provider
-      value={{
-        status: state.status,
-        signIn,
-        signOut,
-      }}
-    >
+    <AuthContext.Provider value={{ status: state.status, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   );
