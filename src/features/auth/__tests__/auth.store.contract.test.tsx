@@ -8,6 +8,7 @@ import { refreshAccessToken } from '../../../api/refreshToken';
 import { getCurrentUserApi, signOutApi } from '../auth.api';
 import type { AuthContextType, AuthStore } from '../auth.types';
 import * as contextReducer from '../state-management/context-reducer/auth.provider';
+import * as reduxToolkit from '../state-management/redux-toolkit/auth.provider';
 import * as zustandStore from '../state-management/zustand/auth.store';
 
 jest.mock('@services', () => ({
@@ -30,6 +31,7 @@ type Implementation = {
 
 const implementations: Implementation[] = [
   { name: 'context-reducer', store: contextReducer },
+  { name: 'redux-toolkit', store: reduxToolkit },
   {
     name: 'zustand',
     store: zustandStore,
