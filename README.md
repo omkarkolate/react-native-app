@@ -34,10 +34,12 @@ npm run ios
 ### 4. Checks
 
 ```sh
-npm test          # Jest
-npm run lint      # ESLint
-npx tsc --noEmit  # Type check
+npm test           # Jest
+npm run lint       # ESLint, including the import boundary rules
+npm run typecheck  # TypeScript
 ```
+
+The same three checks run in CI on every push to `main` and on pull requests (`.github/workflows/ci.yml`).
 
 ---
 
@@ -57,18 +59,21 @@ npx tsc --noEmit  # Type check
 - **Why:** Achieves **high cohesion and low coupling**. Everything needed to understand or modify a feature lives in one place, making the codebase easy to navigate and scale as new features are added.
 
 ### 2. Layers and Dependency Direction
-- **What:** Shared infrastructure sits below features:
+- **What:** Shared infrastructure sits below features. Lowest first:
+  - `src/config/` — environment-dependent values (API base URL, timeouts).
   - `src/services/` — device capabilities (keychain token storage).
-  - `src/api/` — HTTP client, error type, token refresh.
-  - `src/features/` — domain features, built on the two layers above.
+  - `src/api/` — HTTP client, typed errors, token refresh.
+  - `src/features/` — domain features, built on the layers above.
   - `src/navigation/` — composes feature screens into the app.
-- **Rule:** Features import from shared layers. Shared layers never import from features.
+  - `src/ui/` — shared components and design tokens. Depends on none of the others.
+- **Rule:** A layer may import from layers below it, never from layers above. Features import from shared layers; shared layers never import from features.
 - **Why:** The API layer must sign the user out when a session is rejected, but it must not know the auth feature exists. It exposes `setUnauthorizedHandler(callback)` and the auth provider registers a callback. This is **dependency inversion**: the lower layer defines the hook, the higher layer plugs into it. The same idea keeps `refreshToken.ts` free of an import cycle, since it receives the `sendRequest` function as an argument instead of importing the client.
 
 ### 3. Public API Boundaries & Encapsulation (Barrel `index.ts` Files)
 - **What:** Each feature and shared layer exposes a curated `index.ts`. External consumers import from `@features/auth`, `@api`, `@services` rather than reaching into internal files.
 - **Why:** Acts as a **Facade** and enforces **information hiding**. Internals can change without touching imports outside the module.
-- **Known gap:** This is a convention today. Nothing prevents a deep import yet; enforcing it with lint rules is planned.
+- **Enforced, not just agreed:** `.eslintrc.js` uses `no-restricted-imports` so that a deep import such as `@features/auth/screens/SignInScreen`, or a shared layer importing a feature, fails lint and therefore fails CI. A convention that tooling does not check erodes at the first deadline.
+- **Known gap:** A relative import from one feature into another (`../../home/...`) is not caught yet.
 
 ### 4. Swappable State Management
 - **What:** `features/auth/state-management/` holds one folder per implementation approach (currently `context-reducer/`), and its `index.ts` exports the active one.
@@ -81,15 +86,18 @@ npx tsc --noEmit  # Type check
 - **Why:** Keeps feature internals self-contained, prevents circular dependencies, and makes cross-feature dependencies explicit.
 
 ### 6. Single Source of Truth & Unidirectional Data Flow
-- **What:** Authentication state is centralized in a single `AuthProvider` powered by `useReducer`, and exposed via a `useAuth` hook. Tokens themselves are stored only in the keychain.
-- **Why:** Prevents conflicting auth states across the app and keeps state transitions predictable.
-- **Known gap:** The context still keeps a copy of the access token, used only as a signed-in flag. It should become a status (`loading | signedIn | signedOut`).
+- **What:** Authentication state is centralized in a single `AuthProvider` powered by `useReducer`, and exposed via a `useAuth` hook. The state is one status: `loading | signedIn | signedOut`. Tokens themselves are stored only in the keychain.
+- **Why:** Prevents conflicting auth states across the app and keeps state transitions predictable. A single status makes impossible combinations (for example "loading" with a token) unrepresentable, and the UI holds no copy of the token that could go stale after a refresh.
 
 ### 7. Declarative, State-Driven Navigation
 - **What:** `RootNavigator.tsx` conditionally renders screen groups based on auth state (`useIsSignedIn` vs `useIsSignedOut`).
 - **Why:** Navigation becomes a pure function of application state rather than imperative `navigate()` / `reset()` calls scattered across screens, automatically handling screen mounting/unmounting on sign-in and sign-out.
 
-### 8. Consistent Naming Conventions
+### 8. Shared UI and Design Tokens
+- **What:** `src/ui/` holds `theme` (colors, spacing, font sizes) and the shared `Button` and `TextField`. Screens use these instead of raw React Native primitives and hex codes.
+- **Why:** A visual change is made once. Behaviour every input needs (accessibility label, error message, invalid state) lives in one component instead of being repeated per screen.
+
+### 9. Consistent Naming Conventions
 - **What:**
   - `PascalCase` for React components, screens, and navigators (`SignInScreen.tsx`, `HomeScreen.tsx`, `RootNavigator.tsx`).
   - Dot-separated feature prefixes for internals (`auth.types.ts`, `auth.schema.ts`, `auth.form.ts`).
@@ -117,6 +125,14 @@ npx tsc --noEmit  # Type check
   - `null` — the server rejected the session (`401`): clear tokens and sign out;
   - thrown error — network failure, timeout, `429` or `5xx`: keep tokens, fail this attempt.
 - **Why:** one return value must not stand for two outcomes that need different handling. Treating "could not reach the server" as "signed out" logs users out on a flaky connection.
+
+### Error model
+The API layer throws one of three typed errors, so callers branch on type instead of inspecting messages:
+- `ApiError` — the server answered with a non-success status. Carries `status` and, for `422`, `fieldErrors`.
+- `NetworkError` — no response arrived (offline, DNS, dropped connection).
+- `TimeoutError` — no response within the time limit.
+
+Only `ApiError` with status `401` says anything about the session. The other two are transient and never sign the user out.
 
 ### Forms and validation
 - Forms use `react-hook-form` with `zod` schemas; form types are inferred from the schemas.
