@@ -166,7 +166,7 @@ The three choices are independent: any combination works, because each sits behi
 ### Client state
 | | Context + `useReducer` | Zustand | Redux Toolkit |
 |---|---|---|---|
-| Where state lives | Inside a provider component | Module-level store | App-level store object |
+| Where state lives | Inside a provider component | Module-level store | One store object (created by the auth provider until a second slice exists) |
 | Provider required | Yes | No (here only for startup work) | Yes |
 | Async work | Functions in the provider | Actions in the store | `createAsyncThunk` |
 | Re-renders | Every consumer, on any value change | Only when the selected slice changes | Only when the selected value changes |
