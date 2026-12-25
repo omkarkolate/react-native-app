@@ -1,5 +1,5 @@
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { ApiError } from '@api';
+import { ApiError, NetworkError, TimeoutError } from '@api';
 import { getTokens, removeTokens } from '@services';
 import { getCurrentUserApi } from '../auth.api';
 import { AuthProvider, useAuth } from '../state-management';
@@ -25,15 +25,14 @@ const mockedGetCurrentUser = getCurrentUserApi as jest.MockedFunction<
 
 const storedTokens = { accessToken: 'access-1', refreshToken: 'refresh-1' };
 
-type AuthSnapshot = Pick<ReturnType<typeof useAuth>, 'accessToken' | 'isLoading'>;
+type AuthStatus = ReturnType<typeof useAuth>['status'];
 
 // Renders the provider and exposes the latest context value to the test.
 const renderAuth = async () => {
-  const snapshot: { current: AuthSnapshot | null } = { current: null };
+  const snapshot: { current: AuthStatus | null } = { current: null };
 
   const Probe = () => {
-    const { accessToken, isLoading } = useAuth();
-    snapshot.current = { accessToken, isLoading };
+    snapshot.current = useAuth().status;
     return null;
   };
 
@@ -59,7 +58,7 @@ describe('AuthProvider session restore', () => {
 
     const auth = await renderAuth();
 
-    expect(auth.current).toEqual({ accessToken: null, isLoading: false });
+    expect(auth.current).toBe('signedOut');
     expect(mockedGetCurrentUser).not.toHaveBeenCalled();
   });
 
@@ -68,7 +67,7 @@ describe('AuthProvider session restore', () => {
 
     const auth = await renderAuth();
 
-    expect(auth.current).toEqual({ accessToken: null, isLoading: false });
+    expect(auth.current).toBe('signedOut');
   });
 
   it('signs in from stored tokens without waiting for the server', async () => {
@@ -78,7 +77,7 @@ describe('AuthProvider session restore', () => {
 
     const auth = await renderAuth();
 
-    expect(auth.current).toEqual({ accessToken: 'access-1', isLoading: false });
+    expect(auth.current).toBe('signedIn');
   });
 
   it('signs out and clears tokens when the server rejects the session', async () => {
@@ -87,13 +86,13 @@ describe('AuthProvider session restore', () => {
 
     const auth = await renderAuth();
 
-    expect(auth.current).toEqual({ accessToken: null, isLoading: false });
+    expect(auth.current).toBe('signedOut');
     expect(mockedRemoveTokens).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ['a network failure', new TypeError('Network request failed')],
-    ['a timeout', new Error('Request timed out. Please try again.')],
+    ['a network failure', new NetworkError()],
+    ['a timeout', new TimeoutError()],
     ['a server error', new ApiError(500, 'Internal Server Error')],
   ])('stays signed in when validation hits %s', async (_label, error) => {
     mockedGetTokens.mockResolvedValue(storedTokens);
@@ -101,7 +100,7 @@ describe('AuthProvider session restore', () => {
 
     const auth = await renderAuth();
 
-    expect(auth.current).toEqual({ accessToken: 'access-1', isLoading: false });
+    expect(auth.current).toBe('signedIn');
     expect(mockedRemoveTokens).not.toHaveBeenCalled();
   });
 });

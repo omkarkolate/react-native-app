@@ -1,11 +1,6 @@
 import { createContext, useContext, useEffect, useReducer } from 'react';
 import { ApiError, setUnauthorizedHandler } from '@api';
-import {
-  AuthTokens,
-  getTokens,
-  removeTokens,
-  saveTokens,
-} from '@services';
+import { AuthTokens, getTokens, removeTokens, saveTokens } from '@services';
 import { getCurrentUserApi, signOutApi } from '../../auth.api';
 import { AuthAction, AuthContextType, AuthState } from '../../auth.types';
 
@@ -14,30 +9,17 @@ export const AuthContext = createContext<AuthContextType | undefined>(
 );
 
 const initialState: AuthState = {
-  accessToken: null,
-  isLoading: true,
+  status: 'loading',
 };
 
 const authReducer = (state: AuthState, action: AuthAction): AuthState => {
   switch (action.type) {
-    case 'RESTORE_TOKEN':
-      return {
-        ...state,
-        accessToken: action.accessToken,
-        isLoading: false,
-      };
+    case 'SESSION_RESTORED':
+      return { status: action.hasSession ? 'signedIn' : 'signedOut' };
     case 'SIGN_IN':
-      return {
-        ...state,
-        accessToken: action.accessToken,
-        isLoading: false,
-      };
+      return { status: 'signedIn' };
     case 'SIGN_OUT':
-      return {
-        ...state,
-        accessToken: null,
-        isLoading: false,
-      };
+      return { status: 'signedOut' };
     default:
       return state;
   }
@@ -74,13 +56,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       if (!tokens) {
-        dispatch({ type: 'RESTORE_TOKEN', accessToken: null });
+        dispatch({ type: 'SESSION_RESTORED', hasSession: false });
         return;
       }
 
       // Optimistic restore: stored tokens are enough to show the app. Startup
       // never waits on the network; the session is verified in the background.
-      dispatch({ type: 'RESTORE_TOKEN', accessToken: tokens.accessToken });
+      dispatch({ type: 'SESSION_RESTORED', hasSession: true });
 
       try {
         await getCurrentUserApi();
@@ -103,7 +85,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const signIn = async (tokens: AuthTokens) => {
     await saveTokens(tokens);
-    dispatch({ type: 'SIGN_IN', accessToken: tokens.accessToken });
+    dispatch({ type: 'SIGN_IN' });
   };
 
   const signOut = async () => {
@@ -120,8 +102,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   return (
     <AuthContext.Provider
       value={{
-        accessToken: state.accessToken,
-        isLoading: state.isLoading,
+        status: state.status,
         signIn,
         signOut,
       }}

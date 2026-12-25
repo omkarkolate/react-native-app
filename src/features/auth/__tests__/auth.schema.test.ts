@@ -165,7 +165,11 @@ describe('auth.schema', () => {
       'rejects a password with outer whitespace (%j)',
       password => {
         // Arrange
-        const input = { email: 'user@example.com', username: 'omkar', password };
+        const input = {
+          email: 'user@example.com',
+          username: 'omkar',
+          password,
+        };
 
         // Act
         const result = signUpSchema.safeParse(input);

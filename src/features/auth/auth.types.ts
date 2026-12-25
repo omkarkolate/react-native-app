@@ -1,20 +1,23 @@
 import type { AuthTokens } from '@services';
 
+// The session is in exactly one of these states. A single status (instead of
+// `isLoading` plus a token copy) makes impossible combinations unrepresentable
+// and keeps the tokens themselves in one place: the keychain.
+export type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
+
 export interface AuthContextType {
-  accessToken: string | null;
-  isLoading: boolean;
+  status: AuthStatus;
   signIn: (tokens: AuthTokens) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 export interface AuthState {
-  accessToken: string | null;
-  isLoading: boolean;
+  status: AuthStatus;
 }
 
 export type AuthAction =
-  | { type: 'RESTORE_TOKEN'; accessToken: string | null }
-  | { type: 'SIGN_IN'; accessToken: string }
+  | { type: 'SESSION_RESTORED'; hasSession: boolean }
+  | { type: 'SIGN_IN' }
   | { type: 'SIGN_OUT' };
 
 export interface AuthUser {

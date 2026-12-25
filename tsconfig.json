@@ -5,8 +5,14 @@
       "@features/*": [
         "./src/features/*"
       ],
-      "@navigation/*": [
-        "./src/navigation/*"
+      "@navigation": [
+        "./src/navigation"
+      ],
+      "@config": [
+        "./src/config"
+      ],
+      "@ui": [
+        "./src/ui"
       ],
       "@services": [
         "./src/services"

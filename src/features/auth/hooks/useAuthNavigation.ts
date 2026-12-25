@@ -1,11 +1,5 @@
 import { useAuth } from '../state-management';
 
-export const useIsSignedIn = () => {
-  const { accessToken, isLoading } = useAuth();
-  return !isLoading && accessToken !== null;
-};
+export const useIsSignedIn = () => useAuth().status === 'signedIn';
 
-export const useIsSignedOut = () => {
-  const { accessToken, isLoading } = useAuth();
-  return !isLoading && accessToken === null;
-};
+export const useIsSignedOut = () => useAuth().status === 'signedOut';

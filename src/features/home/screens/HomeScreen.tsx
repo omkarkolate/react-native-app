@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Button, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@features/auth';
+import { Button, theme } from '@ui';
 
 export const HomeScreen = () => {
   const { signOut } = useAuth();
@@ -17,10 +18,9 @@ export const HomeScreen = () => {
 
   return (
     <View style={styles.container}>
-      <Text>Home Screen</Text>
+      <Text style={styles.text}>Home Screen</Text>
       <Button
         title={isSigningOut ? 'Signing Out...' : 'Sign Out'}
-        color="#2196F3"
         disabled={isSigningOut}
         onPress={handleSignOut}
       />
@@ -31,5 +31,10 @@ export const HomeScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    alignItems: 'center',
+    padding: theme.spacing.lg,
+  },
+  text: {
+    color: theme.colors.text,
   },
 });

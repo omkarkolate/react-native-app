@@ -13,7 +13,9 @@ export const useSignIn = () => {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const mutateAsync = async (payload: SignInFormType): Promise<SignInResult> => {
+  const mutateAsync = async (
+    payload: SignInFormType,
+  ): Promise<SignInResult> => {
     setIsPending(true);
     setError(null);
 

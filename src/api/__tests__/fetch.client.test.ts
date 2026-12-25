@@ -1,5 +1,5 @@
 import { getTokens, removeTokens, saveTokens } from '@services';
-import { ApiError } from '../api.error';
+import { ApiError, NetworkError, TimeoutError } from '../api.error';
 import { apiClient } from '../fetch.client';
 import { setUnauthorizedHandler } from '../refreshToken';
 
@@ -20,7 +20,7 @@ const createFetchResponse = (body: unknown, status = 200) =>
     ok: status >= 200 && status < 300,
     status,
     json: jest.fn().mockResolvedValue(body),
-  }) as unknown as Response;
+  } as unknown as Response);
 
 describe('apiClient', () => {
   const originalFetch = globalThis.fetch;
@@ -228,9 +228,8 @@ describe('apiClient', () => {
     }
 
     // Assert
-    expect(error).toBeInstanceOf(TypeError);
+    expect(error).toBeInstanceOf(NetworkError);
     expect(error).not.toBeInstanceOf(ApiError);
-    expect((error as Error).message).toBe('Network request failed');
     expect(mockedRemoveTokens).not.toHaveBeenCalled();
   });
 
@@ -248,7 +247,18 @@ describe('apiClient', () => {
     expect(mockedGetTokens).not.toHaveBeenCalled();
   });
 
-  it('throws a friendly timeout message on AbortError', async () => {
+  it('throws a NetworkError when the request cannot reach the server', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue(null);
+    mockFetch.mockRejectedValue(new TypeError('Network request failed'));
+
+    // Act & Assert
+    await expect(apiClient('/users/current-user')).rejects.toBeInstanceOf(
+      NetworkError,
+    );
+  });
+
+  it('throws a TimeoutError with a friendly message on AbortError', async () => {
     // Arrange
     mockedGetTokens.mockResolvedValue(null);
     const abortError = new Error('The operation was aborted');
@@ -256,7 +266,9 @@ describe('apiClient', () => {
     mockFetch.mockRejectedValue(abortError);
 
     // Act & Assert
-    await expect(apiClient('/users/current-user')).rejects.toThrow(
+    const request = apiClient('/users/current-user');
+    await expect(request).rejects.toBeInstanceOf(TimeoutError);
+    await expect(request).rejects.toThrow(
       'Request timed out. Please try again.',
     );
   });

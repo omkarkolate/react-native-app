@@ -1,14 +1,14 @@
 import { createStaticNavigation } from '@react-navigation/native';
 import BootSplash from 'react-native-bootsplash';
-import { RootNavigator } from '@navigation/RootNavigator';
+import { RootNavigator } from '@navigation';
 import { AuthProvider, useAuth } from '@features/auth';
 
 const Navigation = createStaticNavigation(RootNavigator);
 
 const AppContent = () => {
-  const { isLoading } = useAuth();
+  const { status } = useAuth();
 
-  if (isLoading) {
+  if (status === 'loading') {
     return null;
   }
 

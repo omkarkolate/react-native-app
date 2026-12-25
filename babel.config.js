@@ -12,6 +12,8 @@ module.exports = {
           '@navigation': './src/navigation',
           '@services': './src/services',
           '@api': './src/api',
+          '@config': './src/config',
+          '@ui': './src/ui',
         },
       },
     ],

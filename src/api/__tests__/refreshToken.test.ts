@@ -18,7 +18,7 @@ const createJsonResponse = (body: unknown, status = 200) =>
     ok: status >= 200 && status < 300,
     status,
     json: jest.fn().mockResolvedValue(body),
-  }) as unknown as Response;
+  } as unknown as Response);
 
 describe('refreshAccessToken', () => {
   beforeEach(() => {
@@ -147,7 +147,9 @@ describe('refreshAccessToken', () => {
       });
       const sendRequest = jest
         .fn()
-        .mockResolvedValue(createJsonResponse({ message: 'Try later' }, status));
+        .mockResolvedValue(
+          createJsonResponse({ message: 'Try later' }, status),
+        );
 
       // Act & Assert
       await expect(
@@ -169,9 +171,9 @@ describe('refreshAccessToken', () => {
     const sendRequest = jest.fn().mockRejectedValue(new Error('Network down'));
 
     // Act & Assert
-    await expect(
-      refreshAccessToken('old-access', sendRequest),
-    ).rejects.toThrow('Network down');
+    await expect(refreshAccessToken('old-access', sendRequest)).rejects.toThrow(
+      'Network down',
+    );
     expect(mockedRemoveTokens).not.toHaveBeenCalled();
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
@@ -190,9 +192,9 @@ describe('refreshAccessToken', () => {
       );
 
     // Act
-    await expect(
-      refreshAccessToken('old-access', sendRequest),
-    ).rejects.toThrow('Network down');
+    await expect(refreshAccessToken('old-access', sendRequest)).rejects.toThrow(
+      'Network down',
+    );
     const token = await refreshAccessToken('old-access', sendRequest);
 
     // Assert
