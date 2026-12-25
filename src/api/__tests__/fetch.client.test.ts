@@ -92,6 +92,63 @@ describe('apiClient', () => {
     );
   });
 
+  it('exposes per-field messages from a 422 validation response', async () => {
+    // Arrange
+    mockFetch.mockResolvedValue(
+      createFetchResponse(
+        {
+          message: 'Received data is not valid',
+          errors: [
+            { username: 'Username must be lowercase' },
+            { username: 'Username must be at lease 3 characters long' },
+            { email: 'Email is invalid' },
+          ],
+        },
+        422,
+      ),
+    );
+
+    // Act & Assert
+    await expect(
+      apiClient('/users/register', { method: 'POST', skipAuth: true }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 422,
+      message: 'Received data is not valid',
+      fieldErrors: {
+        username: 'Username must be lowercase',
+        email: 'Email is invalid',
+      },
+    });
+  });
+
+  it.each([undefined, null, 'oops', [null, 'text', { field: 42 }]])(
+    'ignores a malformed errors payload (%j)',
+    async errors => {
+      // Arrange
+      mockFetch.mockResolvedValue(
+        createFetchResponse({ message: 'Bad request', errors }, 400),
+      );
+
+      // Act & Assert
+      await expect(
+        apiClient('/users/register', { method: 'POST', skipAuth: true }),
+      ).rejects.toMatchObject({ status: 400, fieldErrors: {} });
+    },
+  );
+
+  it('never sends or stores cookies', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue(null);
+    mockFetch.mockResolvedValue(createFetchResponse({ success: true }, 200));
+
+    // Act
+    await apiClient('/users/current-user');
+
+    // Assert
+    expect(mockFetch.mock.calls[0][1].credentials).toBe('omit');
+  });
+
   it('falls back to status message when error response body is not JSON', async () => {
     // Arrange
     mockedGetTokens.mockResolvedValue(null);
@@ -147,6 +204,33 @@ describe('apiClient', () => {
     expect(mockFetch.mock.calls[2][1].headers.Authorization).toBe(
       'Bearer new-access',
     );
+    expect(mockedRemoveTokens).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a network error, not a 401, when the refresh call cannot reach the server', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue({
+      accessToken: 'expired-access',
+      refreshToken: 'valid-refresh',
+    });
+    mockFetch
+      .mockResolvedValueOnce(
+        createFetchResponse({ message: 'Unauthorized' }, 401),
+      )
+      .mockRejectedValueOnce(new TypeError('Network request failed'));
+
+    // Act
+    let error: unknown;
+    try {
+      await apiClient('/users/current-user');
+    } catch (e) {
+      error = e;
+    }
+
+    // Assert
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect((error as Error).message).toBe('Network request failed');
     expect(mockedRemoveTokens).not.toHaveBeenCalled();
   });
 

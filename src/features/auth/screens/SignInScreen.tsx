@@ -3,6 +3,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../state-management';
+import { applyServerFieldErrors } from '../auth.form';
 import { SignInFormType, signInSchema } from '../auth.schema';
 import { useSignIn } from '../hooks/useSignIn';
 
@@ -15,6 +16,7 @@ export const SignInScreen = () => {
     control,
     handleSubmit,
     reset,
+    setError,
     formState: { errors },
   } = useForm<SignInFormType>({
     resolver: zodResolver(signInSchema),
@@ -25,16 +27,16 @@ export const SignInScreen = () => {
   });
 
   const onSubmit = async (formData: SignInFormType) => {
-    const { data, error } = await signInUser(formData);
+    const result = await signInUser(formData);
 
-    if (data) {
+    if (result.data) {
       reset();
       await signIn({
-        accessToken: data.data.accessToken,
-        refreshToken: data.data.refreshToken,
+        accessToken: result.data.data.accessToken,
+        refreshToken: result.data.data.refreshToken,
       });
-    } else {
-      Alert.alert('Sign In Failed', error);
+    } else if (!applyServerFieldErrors(formData, result.fieldErrors, setError)) {
+      Alert.alert('Sign In Failed', result.error);
     }
   };
 

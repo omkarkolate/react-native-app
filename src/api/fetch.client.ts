@@ -1,5 +1,5 @@
 import { getTokens } from '@services';
-import { ApiError } from './api.error';
+import { ApiError, parseFieldErrors } from './api.error';
 import { refreshAccessToken } from './refreshToken';
 
 const BASE_URL =
@@ -22,6 +22,11 @@ const fetchWithTimeout = async (
 
   try {
     return await fetch(`${BASE_URL}${endpoint}`, {
+      // The backend also sets auth cookies and prefers them over the
+      // Authorization header. 'omit' keeps the native cookie jar out of it, so
+      // the keychain stays the only place tokens live and the header the only
+      // way they are sent.
+      credentials: 'omit',
       ...init,
       signal: controller.signal,
       headers: {
@@ -87,6 +92,7 @@ export const apiClient = async <T>(
       throw new ApiError(
         response.status,
         data?.message || `Request failed (${response.status})`,
+        parseFieldErrors(data?.errors),
       );
     }
 

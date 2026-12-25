@@ -32,9 +32,9 @@ describe('auth.schema', () => {
       }
     });
 
-    it('rejects a password shorter than 6 characters', () => {
+    it('rejects an empty password', () => {
       // Arrange
-      const input = { email: 'user@example.com', password: '12345' };
+      const input = { email: 'user@example.com', password: '' };
 
       // Act
       const result = signInSchema.safeParse(input);
@@ -42,10 +42,19 @@ describe('auth.schema', () => {
       // Assert
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error.issues[0]?.message).toBe(
-          'Password must be at least 6 characters',
-        );
+        expect(result.error.issues[0]?.message).toBe('Password is required');
       }
+    });
+
+    it('accepts a short password, leaving password policy to sign-up', () => {
+      // Arrange
+      const input = { email: 'user@example.com', password: '123' };
+
+      // Act
+      const result = signInSchema.safeParse(input);
+
+      // Assert
+      expect(result.success).toBe(true);
     });
   });
 
@@ -130,6 +139,60 @@ describe('auth.schema', () => {
         expect(messages).toContain('Please enter a valid email');
         expect(messages).toContain('Password must be at least 6 characters');
       }
+    });
+
+    it('rejects a username containing uppercase letters', () => {
+      // Arrange
+      const input = {
+        email: 'user@example.com',
+        username: 'Omkar',
+        password: 'password123',
+      };
+
+      // Act
+      const result = signUpSchema.safeParse(input);
+
+      // Assert
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.message).toBe(
+          'Username must be lowercase',
+        );
+      }
+    });
+
+    it.each(['  password123', 'password123  '])(
+      'rejects a password with outer whitespace (%j)',
+      password => {
+        // Arrange
+        const input = { email: 'user@example.com', username: 'omkar', password };
+
+        // Act
+        const result = signUpSchema.safeParse(input);
+
+        // Assert
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error.issues[0]?.message).toBe(
+            'Password cannot start or end with a space',
+          );
+        }
+      },
+    );
+
+    it('accepts a password with a space in the middle', () => {
+      // Arrange
+      const input = {
+        email: 'user@example.com',
+        username: 'omkar',
+        password: 'pass word 123',
+      };
+
+      // Act
+      const result = signUpSchema.safeParse(input);
+
+      // Assert
+      expect(result.success).toBe(true);
     });
   });
 });

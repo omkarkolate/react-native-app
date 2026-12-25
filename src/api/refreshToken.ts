@@ -1,4 +1,5 @@
 import { getTokens, removeTokens, saveTokens } from '@services';
+import { ApiError } from './api.error';
 
 type SendRequest = (endpoint: string, init: RequestInit) => Promise<Response>;
 
@@ -32,10 +33,22 @@ export const refreshAccessToken = async (
           body: JSON.stringify({ refreshToken: tokens.refreshToken }),
         });
 
-        if (!response.ok) {
+        // The backend answers every refresh rejection (expired, reused,
+        // malformed, user deleted) with 401. Only that ends the session.
+        if (response.status === 401) {
           await removeTokens();
           onUnauthorized?.();
           return null;
+        }
+
+        // Anything else that isn't a success (429 rate limit, 5xx, a gateway
+        // error) says nothing about the session, so keep the tokens and fail
+        // this attempt like a network error.
+        if (!response.ok) {
+          throw new ApiError(
+            response.status,
+            `Could not refresh session (${response.status})`,
+          );
         }
 
         const data = await response.json().catch(() => null);
@@ -55,10 +68,11 @@ export const refreshAccessToken = async (
         });
 
         return newAccessToken;
-      } catch {
-        // Network/timeout error during refresh: don't wipe tokens for offline users
-        return null;
       } finally {
+        // No catch on purpose. `null` means "the server rejected this session".
+        // A network/timeout failure is a different outcome, so it propagates as
+        // an error: tokens stay in storage and callers don't mistake being
+        // offline for being signed out.
         refreshPromise = null;
       }
     })();

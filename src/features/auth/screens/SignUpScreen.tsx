@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { Alert, Button, StyleSheet, Text, TextInput, View } from 'react-native';
+import { applyServerFieldErrors } from '../auth.form';
 import { SignUpFormType, signUpSchema } from '../auth.schema';
 import { useSignUp } from '../hooks/useSignUp';
 import { useNavigation } from '@react-navigation/native';
@@ -13,6 +14,7 @@ export const SignUpScreen = () => {
     control,
     handleSubmit,
     reset,
+    setError,
     formState: { errors },
   } = useForm<SignUpFormType>({
     resolver: zodResolver(signUpSchema),
@@ -24,15 +26,15 @@ export const SignUpScreen = () => {
   });
 
   const onSubmit = async (formData: SignUpFormType) => {
-    const { data, error } = await signUp(formData);
+    const result = await signUp(formData);
 
-    if (data) {
+    if (result.data) {
       reset();
-      Alert.alert('Success', data.message, [
+      Alert.alert('Success', result.data.message, [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
-    } else {
-      Alert.alert('Sign Up Failed', error);
+    } else if (!applyServerFieldErrors(formData, result.fieldErrors, setError)) {
+      Alert.alert('Sign Up Failed', result.error);
     }
   };
 

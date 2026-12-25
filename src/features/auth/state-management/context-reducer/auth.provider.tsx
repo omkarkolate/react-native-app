@@ -57,34 +57,48 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    const restoreToken = async () => {
-      const tokens = await getTokens();
+    let isActive = true;
 
-      if (!tokens?.accessToken) {
+    const restoreToken = async () => {
+      let tokens: AuthTokens | null = null;
+
+      try {
+        tokens = await getTokens();
+      } catch {
+        // Storage we can't read is the same as no session. Whatever happens,
+        // startup must reach a dispatch or the app stays on the splash screen.
+      }
+
+      if (!isActive) {
+        return;
+      }
+
+      if (!tokens) {
         dispatch({ type: 'RESTORE_TOKEN', accessToken: null });
         return;
       }
 
+      // Optimistic restore: stored tokens are enough to show the app. Startup
+      // never waits on the network; the session is verified in the background.
+      dispatch({ type: 'RESTORE_TOKEN', accessToken: tokens.accessToken });
+
       try {
         await getCurrentUserApi();
-        const latestTokens = await getTokens();
-        dispatch({
-          type: 'RESTORE_TOKEN',
-          accessToken: latestTokens?.accessToken ?? tokens.accessToken,
-        });
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
-          await removeTokens();
-          dispatch({ type: 'RESTORE_TOKEN', accessToken: null });
-          return;
+        // Only an explicit rejection from the server ends the session.
+        // Offline, timeout and 5xx errors leave the user signed in.
+        if (isActive && error instanceof ApiError && error.status === 401) {
+          await removeTokens().catch(() => {});
+          dispatch({ type: 'SIGN_OUT' });
         }
-
-        // Keep token on transient/offline errors so users aren't logged out offline
-        dispatch({ type: 'RESTORE_TOKEN', accessToken: tokens.accessToken });
       }
     };
 
     restoreToken();
+
+    return () => {
+      isActive = false;
+    };
   }, []);
 
   const signIn = async (tokens: AuthTokens) => {

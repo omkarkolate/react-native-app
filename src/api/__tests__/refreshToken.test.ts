@@ -135,7 +135,30 @@ describe('refreshAccessToken', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
-  it('preserves tokens and skips unauthorized handler on network errors', async () => {
+  it.each([429, 500, 503])(
+    'keeps tokens and stays signed in when the refresh endpoint returns %i',
+    async status => {
+      // Arrange
+      const onUnauthorized = jest.fn();
+      setUnauthorizedHandler(onUnauthorized);
+      mockedGetTokens.mockResolvedValue({
+        accessToken: 'old-access',
+        refreshToken: 'refresh-1',
+      });
+      const sendRequest = jest
+        .fn()
+        .mockResolvedValue(createJsonResponse({ message: 'Try later' }, status));
+
+      // Act & Assert
+      await expect(
+        refreshAccessToken('old-access', sendRequest),
+      ).rejects.toMatchObject({ name: 'ApiError', status });
+      expect(mockedRemoveTokens).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects with the network error, preserving tokens and skipping the unauthorized handler', async () => {
     // Arrange
     const onUnauthorized = jest.fn();
     setUnauthorizedHandler(onUnauthorized);
@@ -145,12 +168,35 @@ describe('refreshAccessToken', () => {
     });
     const sendRequest = jest.fn().mockRejectedValue(new Error('Network down'));
 
+    // Act & Assert
+    await expect(
+      refreshAccessToken('old-access', sendRequest),
+    ).rejects.toThrow('Network down');
+    expect(mockedRemoveTokens).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('allows a new refresh attempt after a network failure', async () => {
+    // Arrange
+    mockedGetTokens.mockResolvedValue({
+      accessToken: 'old-access',
+      refreshToken: 'refresh-1',
+    });
+    const sendRequest = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValueOnce(
+        createJsonResponse({ data: { accessToken: 'fresh-access' } }),
+      );
+
     // Act
+    await expect(
+      refreshAccessToken('old-access', sendRequest),
+    ).rejects.toThrow('Network down');
     const token = await refreshAccessToken('old-access', sendRequest);
 
     // Assert
-    expect(token).toBeNull();
-    expect(mockedRemoveTokens).not.toHaveBeenCalled();
-    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(token).toBe('fresh-access');
+    expect(sendRequest).toHaveBeenCalledTimes(2);
   });
 });
