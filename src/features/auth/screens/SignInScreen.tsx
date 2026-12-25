@@ -6,7 +6,7 @@ import { Button, TextField, theme } from '@ui';
 import { useAuth } from '../state-management';
 import { applyServerFieldErrors } from '../auth.form';
 import { SignInFormType, signInSchema } from '../auth.schema';
-import { useSignIn } from '../hooks/useSignIn';
+import { useSignIn } from '../server-state';
 
 export const SignInScreen = () => {
   const { signIn } = useAuth();

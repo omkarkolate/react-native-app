@@ -5,7 +5,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { Button, TextField, theme } from '@ui';
 import { applyServerFieldErrors } from '../auth.form';
 import { SignUpFormType, signUpSchema } from '../auth.schema';
-import { useSignUp } from '../hooks/useSignUp';
+import { useSignUp } from '../server-state';
 
 export const SignUpScreen = () => {
   const navigation = useNavigation();

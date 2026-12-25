@@ -1,7 +1,7 @@
 import { createStaticNavigation } from '@react-navigation/native';
 import BootSplash from 'react-native-bootsplash';
 import { RootNavigator } from '@navigation';
-import { AuthProvider, useAuth } from '@features/auth';
+import { AuthProvider, ServerStateProvider, useAuth } from '@features/auth';
 
 const Navigation = createStaticNavigation(RootNavigator);
 
@@ -24,7 +24,9 @@ const AppContent = () => {
 const App = () => {
   return (
     <AuthProvider>
-      <AppContent />
+      <ServerStateProvider>
+        <AppContent />
+      </ServerStateProvider>
     </AuthProvider>
   );
 };

@@ -1,12 +1,10 @@
+// Hand-written mutation: pending and error state tracked with useState.
 import { useState } from 'react';
-import { ApiError, FieldErrors } from '@api';
-import { signInApi } from '../auth.api';
-import { SignInFormType } from '../auth.schema';
-import { SignInResponse } from '../auth.types';
-
-type SignInResult =
-  | { data: SignInResponse; error: null }
-  | { data: null; error: string; fieldErrors: FieldErrors };
+import { signInApi } from '../../auth.api';
+import type { SignInFormType } from '../../auth.schema';
+import type { SignInResponse } from '../../auth.types';
+import type { MutationResult } from '../server-state.types';
+import { toFailure } from '../to-error';
 
 export const useSignIn = () => {
   const [data, setData] = useState<SignInResponse | null>(null);
@@ -15,7 +13,7 @@ export const useSignIn = () => {
 
   const mutateAsync = async (
     payload: SignInFormType,
-  ): Promise<SignInResult> => {
+  ): Promise<MutationResult<SignInResponse>> => {
     setIsPending(true);
     setError(null);
 
@@ -24,11 +22,9 @@ export const useSignIn = () => {
       setData(response);
       return { data: response, error: null };
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Something went wrong';
-      setError(message);
-      const fieldErrors = err instanceof ApiError ? err.fieldErrors : {};
-      return { data: null, error: message, fieldErrors };
+      const failure = toFailure(err);
+      setError(failure.error);
+      return failure;
     } finally {
       setIsPending(false);
     }
