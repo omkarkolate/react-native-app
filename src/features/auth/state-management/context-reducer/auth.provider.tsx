@@ -42,10 +42,7 @@ const authReducer = (state: AuthState, action: AuthAction): AuthState => {
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  useEffect(
-    () => onSessionRejected(() => dispatch({ type: 'SIGN_OUT' })),
-    [],
-  );
+  useEffect(() => onSessionRejected(() => dispatch({ type: 'SIGN_OUT' })), []);
 
   useEffect(() => {
     let isActive = true;
