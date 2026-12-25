@@ -62,7 +62,8 @@ The same three checks run in CI on every push to `main` and on pull requests (`.
 - **What:** Shared infrastructure sits below features. Lowest first:
   - `src/config/` — environment-dependent values (API base URL, timeouts).
   - `src/services/` — device capabilities (keychain token storage).
-  - `src/api/` — HTTP client, typed errors, token refresh.
+  - `src/api/` — HTTP clients, typed errors, token refresh.
+  - `src/query/` — the app's one TanStack Query cache and its retry policy.
   - `src/features/` — domain features, built on the layers above.
   - `src/navigation/` — composes feature screens into the app.
   - `src/ui/` — shared components and design tokens. Depends on none of the others.
@@ -73,6 +74,7 @@ The same three checks run in CI on every push to `main` and on pull requests (`.
 - **What:** Each feature and shared layer exposes a curated `index.ts`. External consumers import from `@features/auth`, `@api`, `@services` rather than reaching into internal files.
 - **Why:** Acts as a **Facade** and enforces **information hiding**. Internals can change without touching imports outside the module.
 - **Enforced, not just agreed:** `.eslintrc.js` uses `no-restricted-imports` so that a deep import such as `@features/auth/screens/SignInScreen`, or a shared layer importing a feature, fails lint and therefore fails CI. A convention that tooling does not check erodes at the first deadline.
+- Features must also use a shared layer through its alias (`@api`), not by a relative path into its files.
 - **Known gap:** A relative import from one feature into another (`../../home/...`) is not caught yet.
 
 ### 4. Parallel Implementations
@@ -119,6 +121,7 @@ The same three checks run in CI on every push to `main` and on pull requests (`.
 
 ### Token refresh
 - A `401` on an authenticated request triggers one refresh and one retry.
+- A session check that finishes after the user has signed out or in again is ignored, so a late answer about an old session cannot clear a new one.
 - **Single-flight:** concurrent `401`s share one refresh promise. This is required, not just an optimization, because the backend's refresh tokens are single-use.
 - The refresh result has three distinct outcomes:
   - new token — retry the request;
@@ -161,16 +164,18 @@ The app runs one implementation per row. The others are kept, type-checked and t
 | HTTP client | `fetch` | Axios | `api/index.ts` |
 | Server state (calling the API from screens) | Hand-written hooks | TanStack Query | `features/auth/server-state/index.ts` |
 
-The three choices are independent: any combination works, because each sits behind its own contract (`AuthStore`, `ApiClient`, `AuthServerState`). Session rules live once in `auth.session.ts` and token refresh once in `api/refreshToken.ts`, so the variants differ only in the library's way of doing the work.
+The three choices are independent: any combination works, because each sits behind its own contract (`AuthStore`, `ApiClient`, `AuthServerState`). The contracts name nothing library-specific: `ApiClient` takes a method and a plain object body, not fetch's `RequestInit`. Session rules live once in `auth.session.ts` and token refresh once in `api/refreshToken.ts`, so the variants differ only in the library's way of doing the work.
 
 ### Client state
 | | Context + `useReducer` | Zustand | Redux Toolkit |
 |---|---|---|---|
 | Where state lives | Inside a provider component | Module-level store | One store object (created by the auth provider until a second slice exists) |
 | Provider required | Yes | No (here only for startup work) | Yes |
-| Async work | Functions in the provider | Actions in the store | `createAsyncThunk` |
+| Async work | Functions in the provider | Actions in the store | `createAsyncThunk` for restore and sign-out; a hand-written thunk for sign-in |
 | Re-renders | Every consumer, on any value change | Only when the selected slice changes | Only when the selected value changes |
 | Testing | Fresh per render | Needs an explicit reset | Fresh store per provider |
+
+**Why sign-in is not a `createAsyncThunk`:** it copies its argument into every action it dispatches, which would expose the tokens to DevTools, logging middleware and crash reporters. Sign-in stores the tokens first and then dispatches an action that carries nothing. A test asserts no dispatched action contains a token.
 
 **Takeaway for auth:** one status field does not justify Redux; its slice, thunks and typed hooks are mostly ceremony here. It pays off with many interrelated slices, middleware and devtools needs. Context is enough while the value rarely changes. Zustand is the lightest step up when re-renders start to matter.
 
@@ -192,6 +197,7 @@ The three choices are independent: any combination works, because each sits behi
 | Cache | None; each screen fetches | Shared by query key |
 | Retry | None | Configured: never for 4xx |
 | Sign-out | Nothing to clear | Cache must be cleared |
+| Shared setup | None | One `QueryProvider` in `src/query/`, used by every feature |
 
 **Takeaway:** for two mutations and one query the difference is small. Caching, deduplication and pagination are where TanStack Query matters, which is the next feature.
 

@@ -2,6 +2,7 @@
 
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { ApiError } from '@api';
+import { QueryProvider } from '@query';
 import { getCurrentUserApi, signInApi, signUpApi } from '../auth.api';
 import * as manual from '../server-state/manual';
 import type { AuthServerState } from '../server-state/server-state.types';
@@ -44,7 +45,9 @@ describe.each(implementations)('server state: $name', ({ serverState }) => {
       return null;
     };
     const tree = (mounted: boolean) => (
-      <ServerStateProvider>{mounted ? <Probe /> : null}</ServerStateProvider>
+      <QueryProvider>
+        <ServerStateProvider>{mounted ? <Probe /> : null}</ServerStateProvider>
+      </QueryProvider>
     );
 
     await act(async () => {

@@ -13,12 +13,10 @@ const mockedRemoveTokens = removeTokens as jest.MockedFunction<
   typeof removeTokens
 >;
 
-const createJsonResponse = (body: unknown, status = 200) =>
-  ({
-    ok: status >= 200 && status < 300,
-    status,
-    json: jest.fn().mockResolvedValue(body),
-  } as unknown as Response);
+const createJsonResponse = (body: unknown, status = 200) => ({
+  status,
+  data: body,
+});
 
 describe('refreshAccessToken', () => {
   beforeEach(() => {
@@ -65,8 +63,7 @@ describe('refreshAccessToken', () => {
     expect(second).toBe('fresh-access');
     expect(sendRequest).toHaveBeenCalledTimes(1);
     expect(sendRequest).toHaveBeenCalledWith('/users/refresh-token', {
-      method: 'POST',
-      body: JSON.stringify({ refreshToken: 'refresh-1' }),
+      refreshToken: 'refresh-1',
     });
     expect(mockedSaveTokens).toHaveBeenCalledWith({
       accessToken: 'fresh-access',

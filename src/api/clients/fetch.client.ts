@@ -6,7 +6,7 @@ import {
   parseFieldErrors,
   TimeoutError,
 } from '../api.error';
-import type { ApiClient, RequestOptions } from '../api.types';
+import type { ApiClient, RefreshTransport, RequestOptions } from '../api.types';
 import { refreshAccessToken } from '../refreshToken';
 
 const DEFAULT_TIMEOUT_MS = config.requestTimeoutMs;
@@ -48,6 +48,18 @@ const fetchWithTimeout = async (
   }
 };
 
+const sendRefreshRequest: RefreshTransport = async (endpoint, body) => {
+  const response = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+  return {
+    status: response.status,
+    data: await response.json().catch(() => null),
+  };
+};
+
 export const apiClient: ApiClient = async <T>(
   endpoint: string,
   options: RequestOptions = {},
@@ -56,7 +68,8 @@ export const apiClient: ApiClient = async <T>(
     skipAuth = false,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     headers,
-    ...rest
+    method,
+    body,
   } = options;
 
   const executeRequest = async (
@@ -69,7 +82,8 @@ export const apiClient: ApiClient = async <T>(
     const response = await fetchWithTimeout(
       endpoint,
       {
-        ...rest,
+        method,
+        body: body === undefined ? undefined : JSON.stringify(body),
         headers: {
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
           ...headers,
@@ -86,7 +100,7 @@ export const apiClient: ApiClient = async <T>(
   if (response.status === 401 && !skipAuth) {
     const refreshedToken = await refreshAccessToken(
       usedToken,
-      fetchWithTimeout,
+      sendRefreshRequest,
     );
     if (refreshedToken) {
       ({ response } = await executeRequest(refreshedToken));

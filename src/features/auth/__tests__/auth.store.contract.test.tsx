@@ -2,9 +2,8 @@
 // implementations are interchangeable and keeps the unused ones from rotting.
 
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { ApiError, NetworkError, TimeoutError } from '@api';
+import { ApiError, apiClient, NetworkError, TimeoutError } from '@api';
 import { getTokens, removeTokens, saveTokens } from '@services';
-import { refreshAccessToken } from '../../../api/refreshToken';
 import { getCurrentUserApi, signOutApi } from '../auth.api';
 import type { AuthContextType, AuthStore } from '../auth.types';
 import * as contextReducer from '../state-management/context-reducer/auth.provider';
@@ -211,11 +210,21 @@ describe.each(implementations)('auth store: $name', ({ store, reset }) => {
     const auth = await renderAuth();
     expect(auth.current.status).toBe('signedIn');
 
-    // A refresh with no stored refresh token is the API layer's "rejected" path.
+    // A 401 with no refresh token left is the API layer's "rejected" path.
     mockedGetTokens.mockResolvedValue(null);
-    await act(async () => {
-      await refreshAccessToken('access-1', jest.fn());
-    });
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({}),
+    }) as unknown as typeof fetch;
+    try {
+      await act(async () => {
+        await apiClient('/users/current-user').catch(() => {});
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
 
     expect(auth.current.status).toBe('signedOut');
   });

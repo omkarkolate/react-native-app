@@ -10,14 +10,14 @@ import {
 export const signInApi = (payload: SignInFormType) =>
   apiClient<SignInResponse>('/users/login', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: payload,
     skipAuth: true,
   });
 
 export const signUpApi = (payload: SignUpFormType) =>
   apiClient<RegisterResponse>('/users/register', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: payload,
     skipAuth: true,
   });
 

@@ -19,7 +19,7 @@ import {
   parseFieldErrors,
   TimeoutError,
 } from '../api.error';
-import type { ApiClient, RequestOptions } from '../api.types';
+import type { ApiClient, RefreshTransport, RequestOptions } from '../api.types';
 import { refreshAccessToken } from '../refreshToken';
 
 type AuthConfig = AxiosRequestConfig & {
@@ -64,25 +64,14 @@ const toTransportError = (error: AxiosError) =>
     ? new TimeoutError()
     : new NetworkError();
 
-// Adapts Axios to the small Response shape that refreshToken.ts expects.
-const sendRefreshRequest = async (
-  endpoint: string,
-  init: RequestInit,
-): Promise<Response> => {
+const sendRefreshRequest: RefreshTransport = async (endpoint, body) => {
   try {
-    const response = await refreshInstance.request({
-      url: endpoint,
-      method: init.method,
-      data: init.body,
+    const response = await refreshInstance.post(endpoint, body, {
       // Every status is a result here; refreshToken decides what it means.
       validateStatus: () => true,
     });
 
-    return {
-      ok: response.status >= 200 && response.status < 300,
-      status: response.status,
-      json: async () => response.data,
-    } as Response;
+    return { status: response.status, data: response.data };
   } catch (error) {
     throw toTransportError(error as AxiosError);
   }
@@ -148,7 +137,7 @@ export const apiClient: ApiClient = async <T>(
     url: endpoint,
     method,
     data: body,
-    headers: headers as Record<string, string> | undefined,
+    headers,
     timeout: timeoutMs ?? config.requestTimeoutMs,
     skipAuth,
   } as AuthConfig);

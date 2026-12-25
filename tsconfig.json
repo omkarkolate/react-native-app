@@ -8,6 +8,9 @@
       "@navigation": [
         "./src/navigation"
       ],
+      "@query": [
+        "./src/query"
+      ],
       "@config": [
         "./src/config"
       ],

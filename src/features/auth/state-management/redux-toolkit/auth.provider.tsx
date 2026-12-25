@@ -27,15 +27,13 @@ export const useAuth = (): AuthContextType => {
   const dispatch = useAppDispatch();
   const status = useAppSelector(state => state.auth.status);
 
-  // `unwrap` turns a rejected thunk back into a thrown error, which is what
-  // the contract promises its callers.
   const signIn = useCallback(
-    async (tokens: AuthTokens) => {
-      await dispatch(slice.signIn(tokens)).unwrap();
-    },
+    (tokens: AuthTokens) => dispatch(slice.signIn(tokens)),
     [dispatch],
   );
 
+  // `unwrap` turns a rejected createAsyncThunk back into a thrown error, which
+  // is what the contract promises its callers.
   const signOut = useCallback(async () => {
     await dispatch(slice.signOut()).unwrap();
   }, [dispatch]);

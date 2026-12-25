@@ -4,7 +4,12 @@
 // reducer reacts to their lifecycle actions. Components never set state
 // directly; they dispatch.
 
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import {
+  createAsyncThunk,
+  createSlice,
+  Dispatch,
+  PayloadAction,
+} from '@reduxjs/toolkit';
 import type { AuthTokens } from '@services';
 import {
   clearSession,
@@ -26,9 +31,15 @@ export const restoreSession = createAsyncThunk(
   },
 );
 
-export const signIn = createAsyncThunk('auth/signIn', (tokens: AuthTokens) =>
-  persistSession(tokens),
-);
+// A hand-written thunk, not createAsyncThunk, on purpose. createAsyncThunk
+// copies its argument into every action it dispatches (`meta.arg`), which
+// would put the tokens in front of Redux DevTools, logging middleware and
+// crash reporters. Here the tokens are stored first and the action that
+// follows carries nothing.
+export const signIn = (tokens: AuthTokens) => async (dispatch: Dispatch) => {
+  await persistSession(tokens);
+  dispatch(signedIn());
+};
 
 export const signOut = createAsyncThunk('auth/signOut', () => clearSession());
 
@@ -40,23 +51,22 @@ const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
-    sessionRestored: (state, action: { type: string; payload: boolean }) => {
+    sessionRestored: (state, action: PayloadAction<boolean>) => {
       state.status = action.payload ? 'signedIn' : 'signedOut';
+    },
+    signedIn: state => {
+      state.status = 'signedIn';
     },
     sessionEnded: state => {
       state.status = 'signedOut';
     },
   },
   extraReducers: builder => {
-    builder
-      .addCase(signIn.fulfilled, state => {
-        state.status = 'signedIn';
-      })
-      .addCase(signOut.fulfilled, state => {
-        state.status = 'signedOut';
-      });
+    builder.addCase(signOut.fulfilled, state => {
+      state.status = 'signedOut';
+    });
   },
 });
 
-export const { sessionRestored, sessionEnded } = authSlice.actions;
+export const { sessionRestored, signedIn, sessionEnded } = authSlice.actions;
 export const authReducer = authSlice.reducer;

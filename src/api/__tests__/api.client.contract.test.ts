@@ -31,6 +31,9 @@ type Reply =
 
 type SentRequest = {
   url: string;
+  method: string;
+  // The JSON body as the server would parse it.
+  body: unknown;
   authorization?: string;
   contentType?: string;
   omitsCookies: boolean;
@@ -71,6 +74,8 @@ const fetchTransport = (): Transport => {
     sent: () =>
       mockFetch.mock.calls.map(([url, init]) => ({
         url,
+        method: init.method ?? 'GET',
+        body: init.body === undefined ? undefined : JSON.parse(init.body),
         authorization: init.headers.Authorization,
         contentType: init.headers['Content-Type'],
         omitsCookies: init.credentials === 'omit',
@@ -85,6 +90,8 @@ const axiosTransport = (): Transport => {
   const adapter = async (request: any): Promise<AxiosResponse> => {
     requests.push({
       url: `${request.baseURL}${request.url}`,
+      method: (request.method ?? 'get').toUpperCase(),
+      body: request.data === undefined ? undefined : JSON.parse(request.data),
       authorization: request.headers.get('Authorization') ?? undefined,
       contentType: request.headers.get('Content-Type') ?? undefined,
       omitsCookies: request.withCredentials === false,
@@ -160,9 +167,11 @@ describe.each(clients)(
       });
 
       expect(transport.sent()[0]).toMatchObject({
+        method: 'GET',
         authorization: 'Bearer access-123',
         contentType: 'application/json',
       });
+      expect(transport.sent()[0].body).toBeUndefined();
       expect(transport.sent()[0].url).toMatch(
         /\/api\/v1\/users\/current-user$/,
       );
@@ -182,10 +191,14 @@ describe.each(clients)(
 
       await apiClient('/users/login', {
         method: 'POST',
-        body: JSON.stringify({ email: 'a@b.co' }),
+        body: { email: 'a@b.co' },
         skipAuth: true,
       });
 
+      expect(transport.sent()[0]).toMatchObject({
+        method: 'POST',
+        body: { email: 'a@b.co' },
+      });
       expect(mockedGetTokens).not.toHaveBeenCalled();
       expect(transport.sent()[0].authorization).toBeUndefined();
     });
@@ -272,8 +285,33 @@ describe.each(clients)(
         accessToken: 'new',
         refreshToken: 'new-refresh',
       });
+      expect(transport.sent()[1]).toMatchObject({
+        method: 'POST',
+        body: { refreshToken: 'refresh-123' },
+      });
+      expect(transport.sent()[1].url).toMatch(/\/users\/refresh-token$/);
       expect(transport.sent()[2].authorization).toBe('Bearer new');
       expect(mockedRemoveTokens).not.toHaveBeenCalled();
+    });
+
+    it('repeats the method and body on the retry after a refresh', async () => {
+      mockedGetTokens.mockResolvedValue(tokens);
+      transport.queue(
+        unauthorized,
+        { status: 200, body: { data: { accessToken: 'new' } } },
+        { status: 200, body: {} },
+      );
+
+      await apiClient('/todos', { method: 'POST', body: { title: 'Write' } });
+
+      const [first, , retry] = transport.sent();
+      expect(first).toMatchObject({ method: 'POST', body: { title: 'Write' } });
+      expect(retry).toMatchObject({
+        method: 'POST',
+        body: { title: 'Write' },
+        contentType: 'application/json',
+        authorization: 'Bearer new',
+      });
     });
 
     it('does not loop when the retried request is also rejected', async () => {

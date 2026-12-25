@@ -8,6 +8,10 @@ import { ApiError, setUnauthorizedHandler } from '@api';
 import { AuthTokens, getTokens, removeTokens, saveTokens } from '@services';
 import { getCurrentUserApi, signOutApi } from './auth.api';
 
+// Counts session changes (sign-in, sign-out). A check that started under one
+// session must not act on its result if the session has changed since.
+let sessionEpoch = 0;
+
 // Whether tokens exist on the device. Never throws: storage that can't be
 // read is treated as no session, so app startup always reaches a decision.
 export const hasStoredSession = async (): Promise<boolean> => {
@@ -23,10 +27,18 @@ export const hasStoredSession = async (): Promise<boolean> => {
 export type SessionCheck = 'valid' | 'rejected' | 'unknown';
 
 export const verifySession = async (): Promise<SessionCheck> => {
+  const epochAtStart = sessionEpoch;
+
   try {
     await getCurrentUserApi();
     return 'valid';
   } catch (error) {
+    // The user signed out or in while this was in flight: the answer is about
+    // a session that no longer exists, and the stored tokens are someone else's.
+    if (sessionEpoch !== epochAtStart) {
+      return 'unknown';
+    }
+
     if (error instanceof ApiError && error.status === 401) {
       await removeTokens().catch(() => {});
       return 'rejected';
@@ -35,11 +47,15 @@ export const verifySession = async (): Promise<SessionCheck> => {
   }
 };
 
-export const persistSession = (tokens: AuthTokens): Promise<void> =>
-  saveTokens(tokens);
+export const persistSession = (tokens: AuthTokens): Promise<void> => {
+  sessionEpoch += 1;
+  return saveTokens(tokens);
+};
 
 // Ends the session locally even if the server can't be told (e.g. offline).
 export const clearSession = async (): Promise<void> => {
+  sessionEpoch += 1;
+
   try {
     await signOutApi();
   } catch {

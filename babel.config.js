@@ -13,6 +13,7 @@ module.exports = {
           '@services': './src/services',
           '@api': './src/api',
           '@config': './src/config',
+          '@query': './src/query',
           '@ui': './src/ui',
         },
       },

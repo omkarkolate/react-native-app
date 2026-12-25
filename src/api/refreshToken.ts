@@ -1,7 +1,6 @@
 import { getTokens, removeTokens, saveTokens } from '@services';
 import { ApiError } from './api.error';
-
-type SendRequest = (endpoint: string, init: RequestInit) => Promise<Response>;
+import type { RefreshTransport } from './api.types';
 
 let onUnauthorized: (() => void) | null = null;
 let refreshPromise: Promise<string | null> | null = null;
@@ -12,7 +11,7 @@ export const setUnauthorizedHandler = (handler: (() => void) | null) => {
 
 export const refreshAccessToken = async (
   usedToken: string | null,
-  sendRequest: SendRequest,
+  sendRequest: RefreshTransport,
 ): Promise<string | null> => {
   if (!refreshPromise) {
     refreshPromise = (async () => {
@@ -29,8 +28,7 @@ export const refreshAccessToken = async (
         }
 
         const response = await sendRequest('/users/refresh-token', {
-          method: 'POST',
-          body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+          refreshToken: tokens.refreshToken,
         });
 
         // The backend answers every refresh rejection (expired, reused,
@@ -44,17 +42,20 @@ export const refreshAccessToken = async (
         // Anything else that isn't a success (429 rate limit, 5xx, a gateway
         // error) says nothing about the session, so keep the tokens and fail
         // this attempt like a network error.
-        if (!response.ok) {
+        if (response.status < 200 || response.status >= 300) {
           throw new ApiError(
             response.status,
             `Could not refresh session (${response.status})`,
           );
         }
 
-        const data = await response.json().catch(() => null);
-        const newAccessToken: string | undefined = data?.data?.accessToken;
-        const newRefreshToken: string =
-          data?.data?.refreshToken ?? tokens.refreshToken;
+        const issued = (
+          response.data as {
+            data?: { accessToken?: string; refreshToken?: string };
+          } | null
+        )?.data;
+        const newAccessToken = issued?.accessToken;
+        const newRefreshToken = issued?.refreshToken ?? tokens.refreshToken;
 
         if (!newAccessToken) {
           await removeTokens();
