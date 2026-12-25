@@ -5,15 +5,11 @@ import {
   NetworkError,
   parseFieldErrors,
   TimeoutError,
-} from './api.error';
-import { refreshAccessToken } from './refreshToken';
+} from '../api.error';
+import type { ApiClient, RequestOptions } from '../api.types';
+import { refreshAccessToken } from '../refreshToken';
 
 const DEFAULT_TIMEOUT_MS = config.requestTimeoutMs;
-
-export type RequestOptions = RequestInit & {
-  skipAuth?: boolean;
-  timeoutMs?: number;
-};
 
 const fetchWithTimeout = async (
   endpoint: string,
@@ -52,7 +48,7 @@ const fetchWithTimeout = async (
   }
 };
 
-export const apiClient = async <T>(
+export const apiClient: ApiClient = async <T>(
   endpoint: string,
   options: RequestOptions = {},
 ): Promise<T> => {
