@@ -75,9 +75,9 @@ The same three checks run in CI on every push to `main` and on pull requests (`.
 - **Enforced, not just agreed:** `.eslintrc.js` uses `no-restricted-imports` so that a deep import such as `@features/auth/screens/SignInScreen`, or a shared layer importing a feature, fails lint and therefore fails CI. A convention that tooling does not check erodes at the first deadline.
 - **Known gap:** A relative import from one feature into another (`../../home/...`) is not caught yet.
 
-### 4. Swappable State Management
-- **What:** `features/auth/state-management/` holds one folder per implementation approach (currently `context-reducer/`), and its `index.ts` exports the active one.
-- **Why:** This is a revision project, so alternative implementations (for example Zustand or Redux Toolkit) will live side by side for comparison. The barrel makes switching a one-line change. In a production codebase only the implementation in use would be kept.
+### 4. Parallel Implementations
+- **What:** Auth has more than one implementation of three independent concerns. See [Comparing the implementations](#comparing-the-implementations).
+- **Why:** This is a revision project, so alternatives live side by side for comparison. A barrel `index.ts` picks the active one, so switching is a one-line change. A production codebase would keep only the one in use.
 
 ### 5. Module Boundaries (Import Discipline)
 - **What:**
@@ -86,7 +86,7 @@ The same three checks run in CI on every push to `main` and on pull requests (`.
 - **Why:** Keeps feature internals self-contained, prevents circular dependencies, and makes cross-feature dependencies explicit.
 
 ### 6. Single Source of Truth & Unidirectional Data Flow
-- **What:** Authentication state is centralized in a single `AuthProvider` powered by `useReducer`, and exposed via a `useAuth` hook. The state is one status: `loading | signedIn | signedOut`. Tokens themselves are stored only in the keychain.
+- **What:** Authentication state is centralized in a single `AuthProvider` provided by the active auth store, and exposed via a `useAuth` hook. The state is one status: `loading | signedIn | signedOut`. Tokens themselves are stored only in the keychain.
 - **Why:** Prevents conflicting auth states across the app and keeps state transitions predictable. A single status makes impossible combinations (for example "loading" with a token) unrepresentable, and the UI holds no copy of the token that could go stale after a refresh.
 
 ### 7. Declarative, State-Driven Navigation
@@ -151,8 +151,55 @@ These come from the backend and cannot be fixed in the client:
 
 ---
 
+## Comparing the implementations
+
+The app runs one implementation per row. The others are kept, type-checked and tested.
+
+| Concern | Active | Also implemented | Switch in |
+|---|---|---|---|
+| Client state (signed in or not) | Context + `useReducer` | Zustand, Redux Toolkit | `features/auth/state-management/index.ts` |
+| HTTP client | `fetch` | Axios | `api/index.ts` |
+| Server state (calling the API from screens) | Hand-written hooks | TanStack Query | `features/auth/server-state/index.ts` |
+
+The three choices are independent: any combination works, because each sits behind its own contract (`AuthStore`, `ApiClient`, `AuthServerState`). Session rules live once in `auth.session.ts` and token refresh once in `api/refreshToken.ts`, so the variants differ only in the library's way of doing the work.
+
+### Client state
+| | Context + `useReducer` | Zustand | Redux Toolkit |
+|---|---|---|---|
+| Where state lives | Inside a provider component | Module-level store | App-level store object |
+| Provider required | Yes | No (here only for startup work) | Yes |
+| Async work | Functions in the provider | Actions in the store | `createAsyncThunk` |
+| Re-renders | Every consumer, on any value change | Only when the selected slice changes | Only when the selected value changes |
+| Testing | Fresh per render | Needs an explicit reset | Fresh store per provider |
+
+**Takeaway for auth:** one status field does not justify Redux; its slice, thunks and typed hooks are mostly ceremony here. It pays off with many interrelated slices, middleware and devtools needs. Context is enough while the value rarely changes. Zustand is the lightest step up when re-renders start to matter.
+
+### HTTP client
+| | `fetch` | Axios |
+|---|---|---|
+| Token and 401 retry | Explicit code around each request | Request and response interceptors |
+| Timeout | `AbortController` and a timer | `timeout` option |
+| Error statuses | Check `response.ok` | Rejects by default |
+| Cookies off | `credentials: 'omit'` | `withCredentials: false` |
+| Cost | No dependency | One dependency |
+
+**Takeaway:** both pass the same contract tests. Interceptors separate the cross-cutting work neatly, but add a hidden control path: the retry re-enters the interceptors, and the refresh call needs a second instance to avoid recursion.
+
+### Server state
+| | Hand-written | TanStack Query |
+|---|---|---|
+| Loading and error state | `useState` in each hook | Returned by the library |
+| Cache | None; each screen fetches | Shared by query key |
+| Retry | None | Configured: never for 4xx |
+| Sign-out | Nothing to clear | Cache must be cleared |
+
+**Takeaway:** for two mutations and one query the difference is small. Caching, deduplication and pagination are where TanStack Query matters, which is the next feature.
+
+---
+
 ## Testing
 
-- Unit tests cover token storage, the API client, token refresh, validation schemas, the form error helper and the auth provider's session restore.
+- Unit tests cover token storage, token refresh, validation schemas and the form error helper.
+- **Contract tests** run one suite against every implementation: both HTTP clients, all three auth stores (restore, sign-in, sign-out, rejected session) and both sets of server-state hooks.
 - `jest.setup.js` provides JS stand-ins for native modules (`react-native-bootsplash`, `react-native-keychain`), which do not exist in Jest's Node environment.
-- Not yet covered: screens, the sign-in/sign-up hooks, and sign-out.
+- Not yet covered: screens.
